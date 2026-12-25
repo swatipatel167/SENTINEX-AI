@@ -437,7 +437,7 @@ def seed_database(db: Session) -> None:
     db.add(k_run)
     db.flush()
     db.add(RiskItem(run_id=k_run.id, client_id=kaveri_client.id, title="Supplier Delay", domain="supplier", department="Procurement & Logistics", severity="MEDIUM", probability_pct=58, impact_amount_inr=68000, impact_summary="₹68,000 export schedule cushion drag", forecast_horizon="Next 10–14 days", contributing_signals=["+3.2d dye-lot lead-time drift", "84.5% OTD"], cascade_chain=[{"step": 1, "node": "Supplier Delay", "domain": "supplier", "metric": "+3.2d drift", "status": "MEDIUM"}]))
-    db.add(RiskItem(run_id=k_run.id, client_id=kaveri_client.id, title="Receivables Collection Lag", domain="finance", department="Finance & Treasury", severity="MEDIUM", probability_pct": 52, impact_amount_inr": 82000, impact_summary="₹82,000 LC timing gap", forecast_horizon="Next 15–30 days", contributing_signals=["14d lag on export LC settlement"], cascade_chain=[]))
+    db.add(RiskItem(run_id=k_run.id, client_id=kaveri_client.id, title="Receivables Collection Lag", domain="finance", department="Finance & Treasury", severity="MEDIUM", probability_pct=52, impact_amount_inr=82000, impact_summary="₹82,000 LC timing gap", forecast_horizon="Next 15–30 days", contributing_signals=["14d lag on export LC settlement"], cascade_chain=[]))
 
     # ------------------------------------------------------------------
     # CLIENT 3 — Deccan Fresh ColdChain (elevated CSAT / cold-cover alerts)
@@ -520,8 +520,8 @@ def seed_database(db: Session) -> None:
     )
     db.add(d_run)
     db.flush()
-    db.add(RiskItem(run_id=d_run.id, client_id=deccan_client.id, title="Customer Churn", domain="customer_signals", department="Customer Success", severity="HIGH", probability_pct=84, impact_amount_inr": 145000, impact_summary="₹1.45 Lakhs recurring LTV at risk", forecast_horizon="Next 14 days", contributing_signals=["CSAT 66.0/100", "28 open tickets", "21.5% churn risk"], cascade_chain=[]))
-    db.add(RiskItem(run_id=d_run.id, client_id=deccan_client.id, title="Inventory Shortage", domain="inventory", department="Inventory & Warehouse", severity="HIGH", probability_pct": 89, impact_amount_inr": 210000, impact_summary="₹2.10 Lakhs projected spoilage/lost drops", forecast_horizon="Next 3–5 days", contributing_signals=["2.9d cold-storage cover", "29 low-stock SKUs"], cascade_chain=[]))
+    db.add(RiskItem(run_id=d_run.id, client_id=deccan_client.id, title="Customer Churn", domain="customer_signals", department="Customer Success", severity="HIGH", probability_pct=84, impact_amount_inr=145000, impact_summary="₹1.45 Lakhs recurring LTV at risk", forecast_horizon="Next 14 days", contributing_signals=["CSAT 66.0/100", "28 open tickets", "21.5% churn risk"], cascade_chain=[]))
+    db.add(RiskItem(run_id=d_run.id, client_id=deccan_client.id, title="Inventory Shortage", domain="inventory", department="Inventory & Warehouse", severity="HIGH", probability_pct=89, impact_amount_inr=210000, impact_summary="₹2.10 Lakhs projected spoilage/lost drops", forecast_horizon="Next 3–5 days", contributing_signals=["2.9d cold-storage cover", "29 low-stock SKUs"], cascade_chain=[]))
 
     # ------------------------------------------------------------------
     # CLIENT 4 — Narmada Hardware Mart (OFFLINE owner-added, user_id=None)
