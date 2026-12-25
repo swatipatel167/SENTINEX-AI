@@ -1,0 +1,47 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sentinex-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sentinex}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sentinex_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-sentinex_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - sentinex_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sentinex} -d ${POSTGRES_DB:-sentinex_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    container_name: sentinex-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-sentinex}:${POSTGRES_PASSWORD:-sentinex_dev_password}@postgres:5432/${POSTGRES_DB:-sentinex_db}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-me-in-production-use-64-char-random-secret}
+      AGENT_MODE: ${AGENT_MODE:-mock}
+      CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build: ./frontend
+    container_name: sentinex-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      VITE_API_URL: http://localhost:8000
+    ports:
+      - "5173:5173"
+
+volumes:
+  sentinex_pgdata:
