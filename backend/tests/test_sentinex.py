@@ -129,7 +129,12 @@ def test_dynamic_drift_updates_langgraph_and_payload_xray_is_clean(client: TestC
             "include_company_profile": True,
         },
     ).json()
-    raw_str = str(preview).lower()
+    # Strip the metadata disclaimer list before substring check so real leaks are still caught loudly
+    preview_without_meta = {
+        k: ({mk: mv for mk, mv in v.items() if mk != "excluded_fields"} if k == "pii_safety_check" else v)
+        for k, v in preview.items()
+    }
+    raw_str = str(preview_without_meta).lower()
     assert "password_hash" not in raw_str
     assert "password" not in raw_str
     assert "user_id" not in preview
