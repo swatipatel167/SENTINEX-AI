@@ -26,7 +26,7 @@ import {
 import { api } from '../../lib/api'
 import { formatLakhs, healthColor, timeAgo } from '../../lib/format'
 import type { PortfolioSummary } from '../../types'
-import { ErrorBanner, KpiCard, LoadingScreen, RunStatusPill } from '../../components/ui'
+import { ErrorBanner, ExecutionModeBadge, KpiCard, LoadingScreen, RunStatusPill } from '../../components/ui'
 
 const SEV_COLORS: Record<string, string> = {
   HIGH: '#F43F5E',
@@ -62,12 +62,10 @@ export function PortfolioPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-50">Portfolio Risk Intelligence</h1>
-          <p className="mt-0.5 text-sm text-slate-400">
-            Cross-client exposure telemetry · Engine mode:{' '}
-            <span className="rounded bg-cyan-500/10 px-1.5 py-0.5 font-mono text-xs uppercase text-cyan-300">
-              {data?.mode || 'mock'}
-            </span>
-          </p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-slate-400">
+            <span>Cross-client exposure telemetry</span>
+            <ExecutionModeBadge mode={data?.mode || 'mock'} />
+          </div>
         </div>
         <button
           type="button"
@@ -257,7 +255,12 @@ export function PortfolioPage() {
                     <tr key={c.id} className="transition hover:bg-slate-800/40">
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-slate-100">{c.company_name}</span>
+                          <Link
+                            to={`/admin/clients/${c.id}`}
+                            className="font-semibold text-slate-100 hover:text-cyan-300"
+                          >
+                            {c.company_name}
+                          </Link>
                           {c.review_requested && (
                             <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
                               Review

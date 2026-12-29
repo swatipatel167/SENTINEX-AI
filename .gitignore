@@ -6,3 +6,20 @@ __pycache__/
 *.db
 dist/
 *.log
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Environment files
+.env.*
+!.env.example
+
+# SQLite database files
+*.db-shm
+*.db-wal
+
+# Backup archives
+*.zip
+
+# Build files
+dist/

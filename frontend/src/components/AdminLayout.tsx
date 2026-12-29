@@ -79,12 +79,12 @@ export function AdminLayout() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Mobile nav bar */}
-        <header className="flex items-center justify-between border-b border-slate-800 bg-[#0B101B] px-4 py-3 md:hidden">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-[#0B101B] px-4 py-3 md:hidden">
           <div className="flex items-center gap-2">
             <Shield className="h-5 w-5 text-cyan-400" />
             <span className="text-sm font-bold">SENTINEX AI</span>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             {NAV_ITEMS.map((item) => (
               <NavLink
                 key={item.to}

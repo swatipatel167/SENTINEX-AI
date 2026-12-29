@@ -9,8 +9,10 @@ import {
 } from 'recharts'
 import { ArrowRight, CheckCircle2, Clock, ShieldCheck, TrendingDown } from 'lucide-react'
 import { formatDateTime, formatINR, formatLakhs, healthBg, healthColor } from '../lib/format'
-import type { AnalysisRun, RecommendationStatus, WeeklyRevenuePoint } from '../types'
-import { SeverityBadge } from './ui'
+import type { AnalysisRun, CascadeStep, RecommendationStatus, WeeklyRevenuePoint } from '../types'
+import { ExecutionModeBadge, SeverityBadge } from './ui'
+
+const PRIORITY_RANK: Record<string, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 }
 
 export function RunResultsPanel({
   run,
@@ -23,12 +25,23 @@ export function RunResultsPanel({
   onUpdateRecStatus?: (recId: string, status: RecommendationStatus) => Promise<void>
   readOnly?: boolean
 }) {
+  const firstChain = Array.isArray(run.agent_outputs?.correlated_chains)
+    ? run.agent_outputs.correlated_chains[0]
+    : undefined
+  const fallbackChain: CascadeStep[] = Array.isArray(firstChain)
+    ? firstChain
+    : firstChain?.chain || []
   const cascade =
     run.risk_items.find((r) => r.cascade_chain && r.cascade_chain.length > 0)?.cascade_chain ||
-    (Array.isArray(run.agent_outputs?.correlated_chains) && run.agent_outputs.correlated_chains[0]?.chain) ||
-    []
+    fallbackChain
 
   const meta = run.agent_outputs?.correlation_meta
+  const sortedRecs = [...run.recommendations].sort((a, b) => {
+    const pDiff = (PRIORITY_RANK[a.priority.toUpperCase()] ?? 3) - (PRIORITY_RANK[b.priority.toUpperCase()] ?? 3)
+    if (pDiff !== 0) return pDiff
+    return b.estimated_protected_inr - a.estimated_protected_inr
+  })
+  const totalProtected = sortedRecs.reduce((sum, r) => sum + (r.estimated_protected_inr || 0), 0)
   const revenueData =
     weeklySeries && weeklySeries.length > 0
       ? weeklySeries
@@ -58,10 +71,10 @@ export function RunResultsPanel({
               {run.health_delta.toFixed(1)} pts
             </span>
           </div>
-          <p className="mt-2 text-xs text-slate-400">
-            Completed {formatDateTime(run.completed_at || run.created_at)} · Mode:{' '}
-            <span className="font-mono uppercase text-slate-200">{run.mode}</span>
-          </p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+            <span>{formatDateTime(run.completed_at || run.created_at)}</span>
+            <ExecutionModeBadge mode={run.mode} />
+          </div>
         </div>
 
         <div className="rounded-xl border border-rose-500/25 bg-rose-500/5 p-5">
@@ -76,8 +89,9 @@ export function RunResultsPanel({
           </p>
           {meta && (
             <p className="mt-2 text-xs text-slate-400 tabular-nums">
-              Confidence {meta.confidence_pct ?? 90}% · Lag {meta.lag_days ?? 14}d · r={meta.pearson_r ?? 0.8}
-              {meta.simulated ? ' (simulated)' : ''}
+              Confidence {meta.confidence_pct ?? 90}% · Lag {meta.lag_days ?? 14}d
+              {meta.pearson_r != null ? ` · Trend r=${meta.pearson_r}` : ''}
+              {meta.propagation_links != null ? ` · ${meta.propagation_links} links` : ''}
             </p>
           )}
         </div>
@@ -104,11 +118,14 @@ export function RunResultsPanel({
               <div key={`${node.node}-${idx}`} className="flex items-center gap-2">
                 <div className="rounded-lg border border-slate-700 bg-slate-900/90 px-3 py-2">
                   <div className="flex items-center gap-2">
+                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-cyan-500/20 font-mono text-[10px] font-bold text-cyan-300">
+                      {node.step ?? idx + 1}
+                    </span>
                     <span className="text-xs font-semibold text-slate-100">{node.node}</span>
                     {node.status && <SeverityBadge severity={node.status} />}
                   </div>
                   {node.metric && (
-                    <p className="mt-0.5 font-mono text-[11px] text-slate-400">{node.metric}</p>
+                    <p className="mt-0.5 pl-6 font-mono text-[11px] text-slate-400">{node.metric}</p>
                   )}
                 </div>
                 {idx < cascade.length - 1 && <ArrowRight className="h-4 w-4 shrink-0 text-cyan-500/70" />}
@@ -212,13 +229,21 @@ export function RunResultsPanel({
       </div>
 
       {/* Recommendations */}
-      {run.recommendations.length > 0 && (
+      {sortedRecs.length > 0 && (
         <div>
-          <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Actionable Recommendations ({run.recommendations.length})
-          </h4>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Prioritized Action Plan ({sortedRecs.length})
+            </h4>
+            {totalProtected > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300 tabular-nums">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Total Est. Protected: {formatINR(totalProtected)}
+              </span>
+            )}
+          </div>
           <div className="space-y-2.5">
-            {run.recommendations.map((rec) => (
+            {sortedRecs.map((rec) => (
               <div
                 key={rec.id}
                 className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-[#0F1623] p-4 sm:flex-row sm:items-start sm:justify-between"

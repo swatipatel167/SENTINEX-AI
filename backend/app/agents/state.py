@@ -5,8 +5,11 @@ class SentinexState(TypedDict, total=False):
     client_id: str
     session_namespace: str
     mode: str
+    agent_modes: dict[str, str]
+    execution_modes: dict[str, str]
     selected_agents: list[str]
     scoped_payload: dict[str, Any]
+    weekly_revenue_series: list[dict[str, Any]]
     custom_instruction: str | None
 
     # Specialist outputs
@@ -24,5 +27,6 @@ class SentinexState(TypedDict, total=False):
     health_delta: float
     revenue_at_risk_lakhs: float
     exposure_window_days: int
+    correlation_meta: dict[str, Any]
     execution_trace: list[dict[str, Any]]
     executive_summary: str

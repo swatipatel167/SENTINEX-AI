@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Eye, EyeOff, Loader2, RefreshCw, RotateCcw } from 'lucide-react'
 import { api } from '../../lib/api'
 import { formatDateTime, formatLakhs, healthColor } from '../../lib/format'
 import type { AnalysisRun } from '../../types'
-import { ErrorBanner, LoadingScreen, Modal, RunStatusPill } from '../../components/ui'
+import { ErrorBanner, ExecutionModeBadge, LoadingScreen, Modal, RunStatusPill } from '../../components/ui'
 
 export function RunsAuditPage() {
   const [runs, setRuns] = useState<AnalysisRun[]>([])
@@ -106,13 +107,20 @@ export function RunsAuditPage() {
                 {runs.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-800/40">
                     <td className="px-5 py-3.5">
-                      <p className="font-semibold text-slate-100">{r.client_name}</p>
+                      <Link
+                        to={`/admin/clients/${r.client_id}`}
+                        className="font-semibold text-slate-100 hover:text-cyan-300"
+                      >
+                        {r.client_name}
+                      </Link>
                       <p className="font-mono text-[10px] text-slate-500">{r.session_namespace}</p>
                     </td>
                     <td className="px-4 py-3.5">
                       <RunStatusPill status={r.status} />
                     </td>
-                    <td className="px-4 py-3.5 font-mono text-xs uppercase text-slate-300">{r.mode}</td>
+                    <td className="px-4 py-3.5">
+                      <ExecutionModeBadge mode={r.mode} />
+                    </td>
                     <td className={`px-4 py-3.5 font-bold tabular-nums ${healthColor(r.status === 'completed' ? r.health_score : null)}`}>
                       {r.status === 'completed' ? r.health_score : '—'}
                     </td>
@@ -184,12 +192,15 @@ export function RunsAuditPage() {
               </h4>
               <div className="space-y-2 rounded-xl border border-slate-800 bg-[#080C14] p-4">
                 {inspectRun.execution_trace.map((evt, i) => (
-                  <div key={i} className="flex items-start justify-between gap-3 text-xs">
-                    <div>
+                  <div key={i} className="flex flex-wrap items-start justify-between gap-3 text-xs">
+                    <div className="min-w-0 flex-1">
                       <span className="font-semibold text-slate-200">{evt.label}: </span>
                       <span className="text-slate-400">{evt.detail}</span>
                     </div>
-                    <RunStatusPill status={evt.status} />
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {evt.execution_mode && <ExecutionModeBadge mode={evt.execution_mode} />}
+                      <RunStatusPill status={evt.status} />
+                    </div>
                   </div>
                 ))}
               </div>

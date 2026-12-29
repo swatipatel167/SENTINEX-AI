@@ -17,6 +17,7 @@ import {
   ALL_DOMAINS,
   EMPTY_SIGNALS,
   type AdminClientDetail,
+  type AgentInfo,
   type AnalysisRun,
   type ExecutionTraceEvent,
   type OperationalSignalsSubmit,
@@ -24,12 +25,20 @@ import {
 } from '../../types'
 import { RunResultsPanel } from '../../components/RunResultsPanel'
 import { SignalsForm } from '../../components/SignalsForm'
-import { EmptyState, ErrorBanner, LoadingScreen, Modal, RunStatusPill } from '../../components/ui'
+import {
+  EmptyState,
+  ErrorBanner,
+  ExecutionModeBadge,
+  LoadingScreen,
+  Modal,
+  RunStatusPill,
+} from '../../components/ui'
 
 export function ClientDetailPage() {
   const { clientId = '' } = useParams()
 
   const [detail, setDetail] = useState<AdminClientDetail | null>(null)
+  const [registryAgents, setRegistryAgents] = useState<AgentInfo[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -52,9 +61,12 @@ export function ClientDetailPage() {
     setLoading(true)
     setError(null)
     try {
-      const d = await api.clientDetail(clientId)
+      const [d, agentsList] = await Promise.all([api.clientDetail(clientId), api.listAgents()])
       setDetail(d)
+      setRegistryAgents(agentsList)
       setActiveRun(d.latest_completed_run)
+      const activeSlugs = agentsList.filter((a) => a.is_active).map((a) => a.slug)
+      setSelectedAgents((prev) => prev.filter((slug) => activeSlugs.includes(slug)))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load client workspace')
     } finally {
@@ -295,16 +307,22 @@ export function ClientDetailPage() {
             </p>
             <div className="flex flex-wrap gap-2">
               {ALL_AGENTS.map((a) => {
-                const active = selectedAgents.includes(a.slug)
+                const reg = registryAgents.find((x) => x.slug === a.slug)
+                const disabledInRegistry = reg ? !reg.is_active : false
+                const active = selectedAgents.includes(a.slug) && !disabledInRegistry
                 return (
                   <button
                     key={a.slug}
                     type="button"
+                    disabled={disabledInRegistry}
+                    title={disabledInRegistry ? 'Paused in AI Agents registry' : undefined}
                     onClick={() => toggleItem(selectedAgents, a.slug, setSelectedAgents)}
                     className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                      active
-                        ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
-                        : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                      disabledInRegistry
+                        ? 'cursor-not-allowed border-slate-800 bg-slate-900/40 text-slate-500 line-through'
+                        : active
+                          ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
+                          : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     {a.label}
@@ -350,13 +368,14 @@ export function ClientDetailPage() {
             </p>
             <div className="space-y-1.5">
               {liveSteps.map((step, i) => (
-                <div key={`${step.node}-${i}`} className="flex items-start gap-2.5 text-xs">
+                <div key={`${step.node}-${i}`} className="flex flex-wrap items-start gap-2 text-xs">
                   <CheckCircle2
                     className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
                       step.status === 'skipped' ? 'text-slate-500' : 'text-emerald-400'
                     }`}
                   />
                   <span className="font-semibold text-slate-200">{step.label}</span>
+                  {step.execution_mode && <ExecutionModeBadge mode={step.execution_mode} />}
                   <span className="text-slate-400">{step.detail}</span>
                 </div>
               ))}

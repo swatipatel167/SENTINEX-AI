@@ -8,6 +8,7 @@ from app.agents.graph import run_sentinex_pipeline
 from app.agents.serializer import build_scoped_payload
 from app.core.config import get_settings
 from app.db.models import (
+    Agent,
     AnalysisRun,
     ClientAccount,
     OperationalSignal,
@@ -27,6 +28,45 @@ def get_latest_signal(db: Session, client_id: str) -> OperationalSignal | None:
     )
 
 
+def _resolve_registry_overrides(
+    db: Session,
+    selected_agents: list[str],
+) -> tuple[list[str], dict[str, str], list[str]]:
+    """Honors Agent.is_active and per-agent Agent.mode from DB registry."""
+    registry = {a.slug: a for a in db.query(Agent).all()}
+    effective_agents: list[str] = []
+    agent_modes: dict[str, str] = {}
+    inactive_filtered: list[str] = []
+
+    for slug in selected_agents:
+        agent = registry.get(slug)
+        if agent is not None and not agent.is_active:
+            inactive_filtered.append(slug)
+            continue
+        effective_agents.append(slug)
+        if agent is not None and agent.mode == "live":
+            agent_modes[slug] = "live"
+        elif settings.AGENT_MODE == "live":
+            agent_modes[slug] = "live"
+        else:
+            agent_modes[slug] = "mock"
+
+    return effective_agents, agent_modes, inactive_filtered
+
+
+def _summarize_run_mode(execution_modes: dict[str, str], default_mode: str) -> str:
+    active_modes = [m for m in execution_modes.values() if m != "skipped"]
+    if not active_modes:
+        return default_mode
+    if any(m == "live_fallback" for m in active_modes):
+        return "live_fallback"
+    if all(m == "live" for m in active_modes):
+        return "live"
+    if any(m == "live" for m in active_modes):
+        return "hybrid_live"
+    return "mock"
+
+
 def execute_analysis_run(
     db: Session,
     client: ClientAccount,
@@ -40,11 +80,13 @@ def execute_analysis_run(
     existing_run: AnalysisRun | None = None,
 ) -> AnalysisRun:
     signal = get_latest_signal(db, client.id)
+    effective_agents, agent_modes, inactive_filtered = _resolve_registry_overrides(db, selected_agents)
+
     scoped_payload = build_scoped_payload(
         client=client,
         signal=signal,
         selected_domains=selected_domains,
-        selected_agents=selected_agents,
+        selected_agents=effective_agents,
         include_company_profile=include_company_profile,
         custom_instruction=custom_instruction,
     )
@@ -54,9 +96,9 @@ def execute_analysis_run(
         run.status = "processing"
         run.error_message = None
         run.mode = settings.AGENT_MODE
+        run.selected_agents = list(effective_agents)
         run.payload_sent = scoped_payload
         run.execution_trace = []
-        # Clear previous child records before retry re-population
         db.query(Recommendation).filter(Recommendation.run_id == run.id).delete()
         db.query(RiskItem).filter(RiskItem.run_id == run.id).delete()
         db.flush()
@@ -65,7 +107,7 @@ def execute_analysis_run(
             client_id=client.id,
             signal_snapshot_id=signal.id if signal else None,
             triggered_by=triggered_by_user_id,
-            selected_agents=list(selected_agents),
+            selected_agents=list(effective_agents),
             session_namespace=f"sentinex_client_{client.id}",
             payload_sent=scoped_payload,
             custom_instruction=custom_instruction,
@@ -81,12 +123,16 @@ def execute_analysis_run(
         final_state = run_sentinex_pipeline(
             client_id=client.id,
             scoped_payload=scoped_payload,
-            selected_agents=selected_agents,
+            selected_agents=effective_agents,
             mode=settings.AGENT_MODE,
+            agent_modes=agent_modes,
+            weekly_revenue_series=(signal.weekly_revenue_series if signal else []),
             custom_instruction=custom_instruction,
             on_step=on_step,
         )
 
+        execution_modes = final_state.get("execution_modes", {})
+        run.mode = _summarize_run_mode(execution_modes, settings.AGENT_MODE)
         run.status = "completed"
         run.execution_trace = final_state.get("execution_trace", [])
         run.health_score = int(final_state.get("health_score", 80))
@@ -102,11 +148,14 @@ def execute_analysis_run(
             "sales_findings": final_state.get("sales_findings", {}),
             "finance_findings": final_state.get("finance_findings", {}),
             "customer_findings": final_state.get("customer_findings", {}),
-            "correlation_meta": {
-                "confidence_pct": 92 if run.health_score <= 82 else 88,
+            "execution_modes": execution_modes,
+            "inactive_agents_filtered": inactive_filtered,
+            "correlation_meta": final_state.get("correlation_meta") or {
+                "confidence_pct": 55,
                 "lag_days": 14,
-                "pearson_r": 0.86 if run.revenue_at_risk_lakhs >= 3.0 else 0.74,
-                "simulated": run.mode == "mock",
+                "pearson_r": None,
+                "propagation_links": 0,
+                "simulated": run.mode != "live",
             },
         }
 
@@ -146,7 +195,6 @@ def execute_analysis_run(
                 )
             )
 
-        # Clear pending review request flag once owner completes a fresh run
         client.review_requested = False
         db.commit()
         db.refresh(run)

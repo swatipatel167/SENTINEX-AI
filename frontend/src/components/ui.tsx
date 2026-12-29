@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Loader2, ShieldAlert, X } from 'lucide-react'
 
 export function SeverityBadge({ severity }: { severity: string }) {
@@ -39,6 +39,40 @@ export function RunStatusPill({ status }: { status: string | null | undefined })
     >
       {s === 'processing' && <Loader2 className="h-3 w-3 animate-spin" />}
       {s === 'none' ? 'No runs' : s}
+    </span>
+  )
+}
+
+export function ExecutionModeBadge({ mode }: { mode: string | null | undefined }) {
+  const m = (mode || 'mock').toLowerCase()
+  const config: Record<string, { label: string; cls: string }> = {
+    live: {
+      label: 'Live OpenAI',
+      cls: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+    },
+    hybrid_live: {
+      label: 'Hybrid Live',
+      cls: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300',
+    },
+    live_fallback: {
+      label: 'Fallback (Deterministic)',
+      cls: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
+    },
+    skipped: {
+      label: 'Skipped',
+      cls: 'border-slate-700 bg-slate-800/60 text-slate-400',
+    },
+    mock: {
+      label: 'Simulated',
+      cls: 'border-slate-600/70 bg-slate-800/80 text-slate-300',
+    },
+  }
+  const entry = config[m] || { label: m, cls: config.mock.cls }
+  return (
+    <span
+      className={`inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide ${entry.cls}`}
+    >
+      {entry.label}
     </span>
   )
 }
@@ -121,6 +155,15 @@ export function Modal({
   maxWidth?: string
   children: ReactNode
 }) {
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose])
+
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
@@ -135,6 +178,7 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close modal"
             className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-slate-100"
           >
             <X className="h-5 w-5" />

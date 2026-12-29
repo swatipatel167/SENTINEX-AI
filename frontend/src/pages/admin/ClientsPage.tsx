@@ -215,7 +215,12 @@ export function ClientsPage() {
                       />
                     </td>
                     <td className="px-4 py-3.5">
-                      <p className="font-semibold text-slate-100">{c.company_name}</p>
+                      <Link
+                        to={`/admin/clients/${c.id}`}
+                        className="font-semibold text-slate-100 hover:text-cyan-300"
+                      >
+                        {c.company_name}
+                      </Link>
                       <p className="text-xs text-slate-400">
                         {c.contact_name} · {c.email}
                       </p>

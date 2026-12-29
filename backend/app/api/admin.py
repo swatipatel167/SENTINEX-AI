@@ -4,6 +4,7 @@ import csv
 from datetime import datetime, timezone
 import io
 import json
+import threading
 from typing import AsyncGenerator
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -436,44 +437,64 @@ async def dispatch_run_sse(
     payload: DispatchRunRequest,
     admin_user: User = Depends(require_admin),
 ):
-    """Streams live LangGraph node events over Server-Sent Events (SSE)."""
+    """Streams live LangGraph node events over SSE without blocking the event loop."""
     async def event_stream() -> AsyncGenerator[str, None]:
-        db = SessionLocal()
-        try:
-            client = db.query(ClientAccount).filter(ClientAccount.id == payload.client_id).first()
-            if not client:
-                yield f"data: {json.dumps({'type': 'error', 'detail': 'Client not found'})}\n\n"
-                return
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[dict | None] = asyncio.Queue()
+        step_index = 0
+        expected_total = len(payload.selected_agents) + 2  # ingest + agents + prioritize
 
-            steps_captured: list[dict] = []
+        def push(item: dict | None) -> None:
+            loop.call_soon_threadsafe(queue.put_nowait, item)
 
-            def on_step(evt: dict):
-                steps_captured.append(evt)
+        def worker() -> None:
+            db = SessionLocal()
+            try:
+                client = db.query(ClientAccount).filter(ClientAccount.id == payload.client_id).first()
+                if not client:
+                    push({"type": "error", "detail": "Client not found"})
+                    return
 
-            run = execute_analysis_run(
-                db=db,
-                client=client,
-                triggered_by_user_id=admin_user.id,
-                selected_domains=payload.selected_domains,
-                selected_agents=payload.selected_agents,
-                include_company_profile=payload.include_company_profile,
-                custom_instruction=payload.custom_instruction,
-                visible_to_customer=payload.visible_to_customer,
-                on_step=on_step,
-            )
+                def on_step(evt: dict) -> None:
+                    push({"type": "step_raw", "step": evt})
 
-            # Stream each captured node step with crisp visual pacing for Live Orchestration Console
-            for idx, step in enumerate(steps_captured):
-                msg = {"type": "step", "index": idx, "total": len(steps_captured), "step": step}
+                run = execute_analysis_run(
+                    db=db,
+                    client=client,
+                    triggered_by_user_id=admin_user.id,
+                    selected_domains=payload.selected_domains,
+                    selected_agents=payload.selected_agents,
+                    include_company_profile=payload.include_company_profile,
+                    custom_instruction=payload.custom_instruction,
+                    visible_to_customer=payload.visible_to_customer,
+                    on_step=on_step,
+                )
+                out = _run_to_out(run, db).model_dump(mode="json")
+                push({"type": "complete", "run": out})
+            except Exception as exc:
+                push({"type": "error", "detail": str(exc)})
+            finally:
+                db.close()
+                push(None)
+
+        thread = threading.Thread(target=worker, daemon=True)
+        thread.start()
+
+        while True:
+            msg = await queue.get()
+            if msg is None:
+                break
+            if msg.get("type") == "step_raw":
+                out_msg = {
+                    "type": "step",
+                    "index": step_index,
+                    "total": max(expected_total, step_index + 1),
+                    "step": msg["step"],
+                }
+                step_index += 1
+                yield f"data: {json.dumps(out_msg)}\n\n"
+            else:
                 yield f"data: {json.dumps(msg)}\n\n"
-                await asyncio.sleep(0.28)
-
-            out = _run_to_out(run, db).model_dump(mode="json")
-            yield f"data: {json.dumps({'type': 'complete', 'run': out})}\n\n"
-        except Exception as exc:
-            yield f"data: {json.dumps({'type': 'error', 'detail': str(exc)})}\n\n"
-        finally:
-            db.close()
 
     return StreamingResponse(
         event_stream(),

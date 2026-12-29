@@ -140,6 +140,7 @@ export interface ExecutionTraceEvent {
   label: string
   detail: string
   status: string
+  execution_mode?: string
   timestamp: string
 }
 
@@ -197,12 +198,17 @@ export interface AnalysisRun {
   exposure_window_days: number
   agent_outputs: {
     executive_summary?: string
-    correlated_chains?: Array<{ chain?: CascadeStep[]; summary?: string; [k: string]: unknown }>
+    correlated_chains?: Array<CascadeStep[] | { chain?: CascadeStep[]; summary?: string; [k: string]: unknown }>
+    execution_modes?: Record<string, string>
+    inactive_agents_filtered?: string[]
     correlation_meta?: {
       confidence_pct?: number
       lag_days?: number
-      pearson_r?: number
+      pearson_r?: number | null
+      propagation_links?: number
+      active_domains?: number
       simulated?: boolean
+      fallback_reason?: string
     }
     [k: string]: unknown
   }
